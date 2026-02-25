@@ -2,6 +2,13 @@ import { getSteamApiUrl } from '@/utils/urls';
 
 const STEAM_API_KEY = process.env.STEAM_API_KEY!;
 
+export class SteamPrivateProfileError extends Error {
+  constructor() {
+    super('Steam profile is private');
+    this.name = 'SteamPrivateProfileError';
+  }
+}
+
 export async function getOwnedGames(steamId: string) {
   const url = getSteamApiUrl('IPlayerService/GetOwnedGames/v0001/', {
     key: STEAM_API_KEY,
@@ -17,7 +24,13 @@ export async function getOwnedGames(steamId: string) {
     throw new Error(`Steam API error: ${response.status}`);
   }
   
-  return response.json();
+  const data = await response.json();
+  
+  if (data.response.game_count === 0) {
+    throw new SteamPrivateProfileError();
+  }
+  
+  return data;
 }
 
 export async function getPlayerSummaries(steamIds: string[]) {

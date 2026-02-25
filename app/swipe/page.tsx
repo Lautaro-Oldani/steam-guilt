@@ -30,6 +30,7 @@ function SwipeContent() {
   const [isLoadingPitch, setIsLoadingPitch] = useState(false);
   const [direction, setDirection] = useState<'left' | 'right' | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [error, setError] = useState<{ message: string; isPrivate: boolean } | null>(null);
 
   const x = useMotionValue(0);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -45,6 +46,7 @@ function SwipeContent() {
     if (seedToUse === null) return;
     
     setIsLoading(true);
+    setError(null);
     
     try {
       const params = new URLSearchParams({
@@ -55,6 +57,12 @@ function SwipeContent() {
       });
       
       const response = await fetch(`/api/library?${params}`);
+      
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.message || errorData.error || 'Failed to fetch library');
+      }
+      
       const data: LibraryResponse = await response.json();
       
       if (newOffset === 0) {
@@ -65,8 +73,15 @@ function SwipeContent() {
       
       setHasMore(data.hasMore);
       setOffset(newOffset + data.games.length);
-    } catch (error) {
-      console.error('Error fetching games:', error);
+    } catch (err) {
+      console.error('Error fetching games:', err);
+      const isPrivate = err instanceof Error && err.message.includes('private');
+      setError({ 
+        message: err instanceof Error ? err.message : 'Failed to load library',
+        isPrivate 
+      });
+      setGames([]);
+      setHasMore(false);
     } finally {
       setIsLoading(false);
     }
@@ -164,6 +179,10 @@ function SwipeContent() {
     setSelectedGame(null);
   };
 
+  const handleRetry = () => {
+    window.location.href = '/';
+  };
+
   if (!steamId) {
     return (
       <div className="flex min-h-screen items-center justify-center">
@@ -179,6 +198,39 @@ function SwipeContent() {
           <div className="w-12 h-12 border-4 border-[#66c0f4] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
           <p className="text-zinc-400 font-rajdhani">Loading your library...</p>
         </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center px-4">
+        <h1 className="font-orbitron text-2xl font-bold text-red-400 mb-4">
+          {error.isPrivate ? 'Private Profile' : 'Oops!'}
+        </h1>
+        <p className="text-zinc-400 font-rajdhani text-center mb-6">
+          {error.isPrivate 
+            ? 'This Steam profile is private. Make it public to view their library.'
+            : error.message
+          }
+        </p>
+        {!error.isPrivate && (
+          <p className="text-zinc-500 font-rajdhani text-sm text-center mb-8">
+            Make sure you entered a valid Steam ID or URL.
+          </p>
+        )}
+        <button
+          onClick={handleRetry}
+          className="group relative inline-flex items-center gap-3 px-8 py-4 font-orbitron font-bold text-sm uppercase tracking-wider"
+        >
+          <span className="absolute inset-0 rounded-lg bg-gradient-to-r from-[#66c0f4] to-[#1b2838] opacity-80 group-hover:opacity-100 transition-opacity" />
+          <span className="relative flex items-center gap-2">
+            Try Again
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
+            </svg>
+          </span>
+        </button>
       </div>
     );
   }

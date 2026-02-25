@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getLibrary, getLibraryPage } from '@/lib/library-service';
+import { SteamPrivateProfileError } from '@/lib/steam';
 import { PAGE_SIZE } from '@/utils/constants';
 
 export async function GET(request: NextRequest) {
@@ -28,6 +29,14 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     console.error('Error fetching library:', error);
+    
+    if (error instanceof SteamPrivateProfileError) {
+      return NextResponse.json(
+        { error: 'private_profile', message: 'This Steam profile is private. Make it public to view their library.' },
+        { status: 403 }
+      );
+    }
+    
     return NextResponse.json(
       { error: 'Failed to fetch library' },
       { status: 500 }

@@ -1,6 +1,45 @@
-import { startSwiping } from './actions';
+'use client';
+
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 
 export default function Home() {
+  const router = useRouter();
+  const [error, setError] = useState('');
+
+  const extractSteamId = (input: string): string | null => {
+    const patterns = [
+      /steamcommunity\.com\/id\/([a-zA-Z0-9_-]+)/,
+      /steamcommunity\.com\/profiles\/(\d+)/,
+      /^(\d{17})$/,
+      /^([a-zA-Z0-9_-]+)$/,
+    ];
+
+    for (const pattern of patterns) {
+      const match = input.match(pattern);
+      if (match) return match[1];
+    }
+    return null;
+  };
+
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const input = (e.currentTarget.elements.namedItem('steamId') as HTMLInputElement).value;
+    
+    if (!input.trim()) {
+      setError('Please enter your Steam profile URL or ID');
+      return;
+    }
+    
+    const steamId = extractSteamId(input);
+    if (!steamId) {
+      setError('Invalid format. Use your Steam profile URL, Vanity URL, or 17-digit Steam ID');
+      return;
+    }
+    
+    setError('');
+    router.push(`/swipe?steamId=${encodeURIComponent(steamId)}`);
+  };
   return (
     <div className="flex min-h-screen flex-col items-center justify-center px-4">
       <div className="text-center max-w-2xl">
@@ -19,7 +58,7 @@ export default function Home() {
           Discover games you already own but never played
         </p>
         
-        <form action={startSwiping} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div className="relative">
             <input
               type="text"
@@ -29,6 +68,12 @@ export default function Home() {
             />
             <div className="absolute inset-0 rounded-lg bg-gradient-to-r from-[#66c0f4]/10 to-transparent opacity-0 focus-within:opacity-100 pointer-events-none" />
           </div>
+          
+          {error && (
+            <p className="text-red-400 text-sm font-rajdhani text-center animate-pulse">
+              {error}
+            </p>
+          )}
           
           <button
             type="submit"
