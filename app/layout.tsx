@@ -17,6 +17,9 @@ const rajdhani = Rajdhani({
 export const metadata: Metadata = {
   title: "Steam Guilt",
   description: "Discover games you already own but never played",
+  icons: {
+    icon: '/favicon.svg',
+  },
 };
 
 export default function RootLayout({

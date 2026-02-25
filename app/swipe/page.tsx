@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useEffect, useCallback, Suspense } from 'react';
+import { useState, useEffect, useCallback, Suspense, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { motion, useMotionValue, useTransform, AnimatePresence } from 'framer-motion';
 import { Game } from '@/types/game';
 import { LibraryResponse, PitchResponse } from '@/types/api';
 import { GameCard } from './components/game-card';
@@ -11,6 +12,7 @@ import { SelectedGameView } from './components/selected-game-view';
 
 const PAGE_SIZE = 15;
 const PREFETCH_THRESHOLD = 5;
+const SWIPE_THRESHOLD = 100;
 
 function SwipeContent() {
   const searchParams = useSearchParams();
@@ -26,6 +28,15 @@ function SwipeContent() {
   const [seed, setSeed] = useState<number | null>(null);
   const [pitch, setPitch] = useState<string | null>(null);
   const [isLoadingPitch, setIsLoadingPitch] = useState(false);
+  const [direction, setDirection] = useState<'left' | 'right' | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+
+  const x = useMotionValue(0);
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  const rotate = useTransform(x, [-200, 0, 200], [-20, 0, 20]);
+  const likeOpacity = useTransform(x, [0, 50, 100], [0, 0.5, 1]);
+  const dislikeOpacity = useTransform(x, [0, -50, -100], [0, 0.5, 1]);
 
   const fetchGames = useCallback(async (newOffset: number, newSeed?: number) => {
     if (isLoading) return;
@@ -104,17 +115,40 @@ function SwipeContent() {
     }
   }, [currentIndex, games, fetchPitch]);
 
-  const currentGame = games[currentIndex];
+  const handleSwipe = useCallback((dir: 'left' | 'right') => {
+    setDirection(dir);
+    setTimeout(() => {
+      if (dir === 'right') {
+        setSelectedGame(games[currentIndex]);
+      } else {
+        console.log('Swiped left:', games[currentIndex]?.name);
+        setCurrentIndex(prev => prev + 1);
+      }
+      setDirection(null);
+      x.set(0);
+    }, 300);
+  }, [currentIndex, games, x]);
+
+  const handleDragEnd = useCallback((_: unknown, info: { offset: { x: number }; velocity: { x: number } }) => {
+    const swipeDir = info.offset.x > 0 ? 'right' : 'left';
+    const shouldSwipe = Math.abs(info.offset.x) > SWIPE_THRESHOLD || Math.abs(info.velocity.x) > 500;
+    
+    if (shouldSwipe) {
+      handleSwipe(swipeDir);
+    } else {
+      x.set(0);
+    }
+  }, [handleSwipe, x]);
 
   const handleLike = () => {
-    if (currentGame) {
-      setSelectedGame(currentGame);
-    }
+    handleSwipe('right');
   };
 
   const handleDislikeClick = () => {
     setShowConfirm(true);
   };
+
+  const currentGame = games[currentIndex];
 
   const handleConfirmDiscard = () => {
     console.log('Discarded:', currentGame?.name);
@@ -149,7 +183,7 @@ function SwipeContent() {
     );
   }
 
-  if (selectedGame) {
+  if (selectedGame && !direction) {
     return <SelectedGameView game={selectedGame} onBack={handleBack} />;
   }
 
@@ -168,14 +202,74 @@ function SwipeContent() {
 
   const gameWithPitch = { ...currentGame, pitch: pitch || undefined };
 
+  const getCardVariants = () => {
+    if (direction === 'left') {
+      return {
+        x: -500,
+        opacity: 0,
+        transition: { duration: 0.3 }
+      };
+    }
+    if (direction === 'right') {
+      return {
+        x: 500,
+        opacity: 0,
+        transition: { duration: 0.3 }
+      };
+    }
+    return { x: 0, opacity: 1 };
+  };
+
   return (
     <div className="flex min-h-screen flex-col items-center justify-center px-4 py-8">
-      <GameCard game={gameWithPitch} isLoadingPitch={isLoadingPitch} />
+      <div className="relative w-full max-w-md">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={currentGame.appId}
+            ref={cardRef}
+            className="relative"
+            initial={{ scale: 0.9, opacity: 0 }}
+            animate={direction ? getCardVariants() : { scale: 1, opacity: 1, x: 0 }}
+            exit={direction ? getCardVariants() : undefined}
+            transition={{ duration: 0.2 }}
+            style={{ x, rotate }}
+            drag="x"
+            dragConstraints={{ left: 0, right: 0 }}
+            dragElastic={0.7}
+            onDragStart={() => setIsDragging(true)}
+            onDragEnd={(_, info) => {
+              setIsDragging(false);
+              handleDragEnd(_, info);
+            }}
+          >
+            <GameCard 
+              game={gameWithPitch} 
+              isLoadingPitch={isLoadingPitch}
+            />
+            
+            <motion.div 
+              className="absolute top-4 left-4 px-4 py-2 bg-green-500/80 rounded-full"
+              style={{ opacity: likeOpacity }}
+            >
+              <span className="text-white font-orbitron font-bold text-lg">LIKE</span>
+            </motion.div>
+            
+            <motion.div 
+              className="absolute top-4 right-4 px-4 py-2 bg-red-500/80 rounded-full"
+              style={{ opacity: dislikeOpacity }}
+            >
+              <span className="text-white font-orbitron font-bold text-lg">NOPE</span>
+            </motion.div>
+          </motion.div>
+        </AnimatePresence>
+      </div>
       
-      <SwipeControls
-        onLike={handleLike}
-        onDislike={handleDislikeClick}
-      />
+      <div className={`transition-opacity duration-200 ${isDragging ? 'opacity-30' : 'opacity-100'}`}>
+        <SwipeControls
+          onLike={handleLike}
+          onDislike={handleDislikeClick}
+        />
+      </div>
       
       <p className="mt-4 text-zinc-500 font-rajdhani text-sm">
         {currentIndex + 1} of {games.length} • {hasMore ? 'Loading more...' : 'All loaded'}
