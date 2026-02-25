@@ -1,7 +1,7 @@
 import { Game } from './game';
 
 export interface PaginatedResponse<T> {
-  data: T[];
+  games: T[];
   nextOffset: number | null;
   hasMore: boolean;
   totalCount: number;

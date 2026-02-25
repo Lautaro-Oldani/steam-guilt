@@ -5,9 +5,10 @@ import { Game } from '@/types/game';
 
 interface SelectedGameViewProps {
   game: Game;
+  onBack: () => void;
 }
 
-export function SelectedGameView({ game }: SelectedGameViewProps) {
+export function SelectedGameView({ game, onBack }: SelectedGameViewProps) {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center px-4 py-8">
       <div className="text-center mb-8">
@@ -63,12 +64,21 @@ export function SelectedGameView({ game }: SelectedGameViewProps) {
         This is your pick! Browse again to find another game.
       </p>
       
-      <Link
-        href="/"
-        className="mt-4 text-[#66c0f4] hover:underline font-rajdhani"
-      >
-        Start over
-      </Link>
+      <div className="flex gap-4 mt-4">
+        <button
+          onClick={onBack}
+          className="text-zinc-400 hover:text-white font-rajdhani transition-colors"
+        >
+          Continue browsing
+        </button>
+        <span className="text-zinc-600">|</span>
+        <Link
+          href="/"
+          className="text-[#66c0f4] hover:underline font-rajdhani"
+        >
+          Start over
+        </Link>
+      </div>
     </div>
   );
 }

@@ -1,25 +1,16 @@
 'use client';
 
-import { useState, useEffect, Suspense } from 'react';
+import { useState, useEffect, useCallback, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Game } from '@/types/game';
-import { PAGE_SIZE } from '@/utils/constants';
+import { LibraryResponse, PitchResponse } from '@/types/api';
 import { GameCard } from './components/game-card';
 import { SwipeControls } from './components/swipe-controls';
 import { ConfirmModal } from './components/confirm-modal';
 import { SelectedGameView } from './components/selected-game-view';
 
-interface LibraryResponse {
-  games: Game[];
-  nextOffset: number | null;
-  hasMore: boolean;
-  totalCount: number;
-}
-
-interface PitchResponse {
-  gameId: string;
-  pitch: string;
-}
+const PAGE_SIZE = 15;
+const PREFETCH_THRESHOLD = 5;
 
 function SwipeContent() {
   const searchParams = useSearchParams();
@@ -36,7 +27,7 @@ function SwipeContent() {
   const [pitch, setPitch] = useState<string | null>(null);
   const [isLoadingPitch, setIsLoadingPitch] = useState(false);
 
-  const fetchGames = async (newOffset: number, newSeed?: number) => {
+  const fetchGames = useCallback(async (newOffset: number, newSeed?: number) => {
     if (isLoading) return;
     
     const seedToUse = newSeed ?? seed;
@@ -68,9 +59,9 @@ function SwipeContent() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [isLoading, seed, steamId]);
 
-  const fetchPitch = async (game: Game) => {
+  const fetchPitch = useCallback(async (game: Game) => {
     setIsLoadingPitch(true);
     try {
       const params = new URLSearchParams({
@@ -85,7 +76,7 @@ function SwipeContent() {
     } finally {
       setIsLoadingPitch(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (!steamId || seed !== null) return;
@@ -93,18 +84,17 @@ function SwipeContent() {
     const newSeed = Math.floor(Math.random() * 100000);
     setSeed(newSeed);
     fetchGames(0, newSeed);
-  }, [steamId]);
+  }, [steamId, seed, fetchGames]);
 
   useEffect(() => {
     if (!hasMore || isLoading) return;
     
     const remainingGames = games.length - currentIndex;
-    const prefetchThreshold = 5;
     
-    if (remainingGames <= prefetchThreshold) {
+    if (remainingGames <= PREFETCH_THRESHOLD) {
       fetchGames(offset);
     }
-  }, [currentIndex, games.length, hasMore, isLoading, offset]);
+  }, [currentIndex, games.length, hasMore, isLoading, offset, fetchGames]);
 
   useEffect(() => {
     const currentGame = games[currentIndex];
@@ -112,7 +102,7 @@ function SwipeContent() {
       setPitch(null);
       fetchPitch(currentGame);
     }
-  }, [currentIndex, games]);
+  }, [currentIndex, games, fetchPitch]);
 
   const currentGame = games[currentIndex];
 
@@ -136,6 +126,10 @@ function SwipeContent() {
     setShowConfirm(false);
   };
 
+  const handleBack = () => {
+    setSelectedGame(null);
+  };
+
   if (!steamId) {
     return (
       <div className="flex min-h-screen items-center justify-center">
@@ -156,7 +150,7 @@ function SwipeContent() {
   }
 
   if (selectedGame) {
-    return <SelectedGameView game={selectedGame} />;
+    return <SelectedGameView game={selectedGame} onBack={handleBack} />;
   }
 
   if (!currentGame) {
@@ -176,42 +170,7 @@ function SwipeContent() {
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center px-4 py-8">
-      <div className="w-full max-w-md aspect-[2/3] rounded-3xl overflow-hidden bg-gradient-to-br from-zinc-800 to-zinc-900 border border-zinc-700 shadow-2xl shadow-[#66c0f4]/10 mb-8 relative">
-        <div className="absolute inset-0 bg-gradient-to-t from-black via-transparent to-[#66c0f4]/5" />
-        
-        <div className="relative w-full h-full flex flex-col">
-          <div className="flex-1 flex items-center justify-center p-4">
-            <img
-              src={currentGame?.imageUrl}
-              alt={currentGame?.name}
-              className="max-h-full max-w-full object-contain drop-shadow-2xl"
-            />
-          </div>
-          
-          <div className="p-6 bg-gradient-to-t from-zinc-900 via-zinc-900/90 to-transparent">
-            <h2 className="font-orbitron text-xl font-bold text-white mb-3 text-center line-clamp-2">
-              {currentGame?.name}
-            </h2>
-            
-            {isLoadingPitch ? (
-              <div className="flex items-center justify-center gap-2">
-                <div className="w-4 h-4 border-2 border-[#66c0f4] border-t-transparent rounded-full animate-spin" />
-                <p className="text-zinc-400 text-sm">Generating pitch...</p>
-              </div>
-            ) : pitch && (
-              <p className="font-rajdhani text-[#66c0f4] text-lg italic text-center leading-relaxed animate-pulse">
-                &ldquo;{pitch}&rdquo;
-              </p>
-            )}
-          </div>
-        </div>
-      </div>
-      
-      {isLoadingPitch && (
-        <p className="text-zinc-500 font-rajdhani text-sm mb-4">
-          Generating pitch...
-        </p>
-      )}
+      <GameCard game={gameWithPitch} isLoadingPitch={isLoadingPitch} />
       
       <SwipeControls
         onLike={handleLike}

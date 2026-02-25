@@ -26,8 +26,6 @@ export interface LibraryCache {
 
 const libraryCache = new Map<string, LibraryCache>();
 
-const CACHE_TTL = 5 * 60 * 1000;
-
 function filterGames(games: SteamGameResponse[]): Game[] {
   return games
     .filter((game) => {
